@@ -1,0 +1,1239 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="studio">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@400;500;700&display=swap">
+<title>Hall Glove FX-4 — Browser Companion</title>
+<script>
+  // Apply saved theme before first paint (no flash, no layout shift).
+  try { var t = localStorage.getItem('glove-theme');
+        if (t && /^(espresso|blush|matcha|studio)$/.test(t)) document.documentElement.dataset.theme = t; } catch (e) {}
+</script>
+<style>
+  /* ===================== THEMES (CSS variables only) ===================== */
+  :root {
+    --font-display: 'Space Grotesk', ui-sans-serif, system-ui, 'Segoe UI', sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, Consolas, 'Courier New', monospace;
+    --radius: 4px;
+    --t: .22s ease;
+  }
+  [data-theme="studio"] {
+    color-scheme: dark;
+    --bg:#0c0d0f; --panel:#141619; --panel-hi:#1d2024; --line:#2a2e34;
+    --text:#d9dbde; --text-dim:#a2a7ae; --muted:#6f757e;
+    --accent:#ffb000; --accent-ink:#0c0d0f; --active-bg:#1f1a0e;
+    --led:#ffb000; --led-off:#24272c; --led-glow:rgba(255,176,0,.55);
+    --scope:#0a0b0c; --term-bg:#08090a; --term-fg:#ffbf3a;
+  }
+  [data-theme="espresso"] {
+    color-scheme: dark;
+    --bg:#1c1512; --panel:#251c17; --panel-hi:#31251e; --line:#46372c;
+    --text:#f1e6d4; --text-dim:#b9a58c; --muted:#957f69;
+    --accent:#d9a066; --accent-ink:#1c1512; --active-bg:#33261d;
+    --led:#f0b46a; --led-off:#3a2d24; --led-glow:rgba(240,180,106,.5);
+    --scope:#1a130f; --term-bg:#16100d; --term-fg:#e8cfa9;
+  }
+  [data-theme="blush"] {
+    color-scheme: light;
+    --bg:#f4e9e7; --panel:#fbf4f2; --panel-hi:#efdcd9; --line:#dcc4c0;
+    --text:#2a2c31; --text-dim:#5a5358; --muted:#857a7e;
+    --accent:#b45f6c; --accent-ink:#fff7f5; --active-bg:#f3dcdc;
+    --led:#c24f62; --led-off:#e6d3d0; --led-glow:rgba(194,79,98,.4);
+    --scope:#f7eeec; --term-bg:#2a2c31; --term-fg:#f2cfd0;
+  }
+  [data-theme="matcha"] {
+    color-scheme: light;
+    --bg:#e9e7dc; --panel:#f3f1e8; --panel-hi:#dfe3d1; --line:#c7cbb5;
+    --text:#22302a; --text-dim:#4a5a4d; --muted:#6f7a68;
+    --accent:#5f7f52; --accent-ink:#f6f4ea; --active-bg:#dfe6d3;
+    --led:#4d7a3a; --led-off:#d6d9c8; --led-glow:rgba(77,122,58,.4);
+    --scope:#eeece2; --term-bg:#22302a; --term-fg:#cde0bf;
+  }
+
+  /* ===================== BASE ===================== */
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { background: var(--bg); }
+  body { color: var(--text); font-family: var(--font-display); min-height: 100vh;
+         -webkit-font-smoothing: antialiased; }
+  body, header, .panel, .strips, .strip, .key, .btn, .serial, .theme-picker, .theme-picker button,
+  .led, .toggle, .status, .note, .fader output, canvas {
+    transition: background-color var(--t), border-color var(--t), color var(--t), box-shadow var(--t);
+  }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 22px 16px 40px; }
+  .mono { font-family: var(--font-mono); }
+
+  /* ===================== HEADER ===================== */
+  header { display: flex; justify-content: space-between; align-items: flex-end; gap: 14px; flex-wrap: wrap;
+           border-bottom: 1px solid var(--line); padding-bottom: 14px; margin-bottom: 14px; }
+  .brand h1 { font-weight: 700; font-size: 1.55rem; letter-spacing: -0.015em; line-height: 1;
+              display: flex; align-items: center; gap: 10px; }
+  .model { font-family: var(--font-mono); font-size: .7rem; font-weight: 500; letter-spacing: .08em;
+           border: 1px solid var(--line); border-radius: var(--radius); padding: 3px 6px; color: var(--muted); }
+  .sub { font-family: var(--font-mono); font-size: .68rem; color: var(--muted); text-transform: uppercase;
+         letter-spacing: .08em; margin-top: 8px; }
+  .theme-picker { display: flex; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+  .theme-picker button { font-family: var(--font-mono); font-size: .68rem; letter-spacing: .04em;
+                         padding: 7px 10px; background: transparent; color: var(--muted); border: 0;
+                         border-right: 1px solid var(--line); cursor: pointer; display: flex; align-items: center; gap: 7px; }
+  .theme-picker button:last-child { border-right: 0; }
+  .theme-picker button[aria-pressed="true"] { background: var(--panel-hi); color: var(--text); }
+  .theme-picker button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .swatch { width: 11px; height: 11px; border-radius: 2px; flex: none; }
+
+  /* ===================== TRANSPORT ===================== */
+  .transport { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 14px; }
+  .btn { font-family: var(--font-mono); font-size: .74rem; font-weight: 500; text-transform: uppercase; letter-spacing: .06em;
+         padding: 9px 14px; border: 1px solid var(--line); border-radius: var(--radius);
+         background: var(--panel); color: var(--text); cursor: pointer; white-space: nowrap; }
+  .btn:hover:not(:disabled) { border-color: var(--text-dim); }
+  .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .btn:disabled { opacity: .5; cursor: default; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); min-width: 9.5em; text-align: left; }
+  .btn.primary:hover:not(:disabled) { border-color: var(--text); }
+  .toggle { display: flex; align-items: center; gap: 7px; font-family: var(--font-mono); font-size: .72rem;
+            text-transform: uppercase; letter-spacing: .06em; color: var(--muted); padding: 0 6px; cursor: pointer; user-select: none; }
+  .toggle input { accent-color: var(--accent); width: 14px; height: 14px; }
+  .status { margin-left: auto; display: flex; gap: 14px; font-family: var(--font-mono); font-size: .68rem;
+            color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+  .status > span { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--led-off); border: 1px solid var(--line); }
+  .dot.on { background: var(--led); border-color: var(--led); box-shadow: 0 0 6px var(--led-glow); }
+
+  /* ===================== CHANNEL STRIPS ===================== */
+  .strips { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border: 1px solid var(--line);
+            border-radius: var(--radius); background: var(--panel); margin-bottom: 14px; }
+  .strip { padding: 14px; border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+  .strip:last-child { border-right: 0; }
+  .key { display: block; width: 100%; text-align: left; font: inherit; color: inherit; cursor: pointer;
+         user-select: none; -webkit-user-select: none; touch-action: none;
+         border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); padding: 12px; }
+  .key:hover { border-color: var(--text-dim); }
+  .key:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .key.active { border-color: var(--accent); background: var(--active-bg); }
+  .key .row { display: flex; justify-content: space-between; align-items: center; }
+  .key .num { font-family: var(--font-mono); font-size: .64rem; color: var(--muted); letter-spacing: .06em; }
+  .led { width: 9px; height: 9px; border-radius: 50%; background: var(--led-off); border: 1px solid var(--line); }
+  .key.active .led { background: var(--led); border-color: var(--led); box-shadow: 0 0 8px var(--led-glow); }
+  .key .name { font-size: 1.2rem; font-weight: 700; letter-spacing: -0.01em; margin-top: 12px; }
+  .key .fx { font-size: .78rem; color: var(--muted); margin-top: 2px; }
+  .key .meta { display: flex; justify-content: space-between; font-family: var(--font-mono); font-size: .66rem;
+               margin-top: 12px; padding-top: 8px; border-top: 1px solid var(--line); color: var(--muted); }
+  .key .lvl { color: var(--text); font-weight: 700; }
+  .key.active .lvl { color: var(--accent); }
+
+  .fader { display: flex; flex-direction: column; gap: 4px; }
+  .fader .hd { display: flex; justify-content: space-between; align-items: baseline; font-family: var(--font-mono);
+               font-size: .64rem; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+  .fader output { font-size: .72rem; color: var(--text); font-variant-numeric: tabular-nums; }
+  .fader.engaged output { color: var(--accent); }
+  .fader .scale { display: flex; justify-content: space-between; font-family: var(--font-mono); font-size: .6rem; color: var(--muted); }
+
+  input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 24px; background: transparent;
+                      cursor: pointer; --fill: 0%; }
+  input[type=range]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
+  input[type=range]::-webkit-slider-runnable-track {
+    height: 2px; border-radius: 1px;
+    background: linear-gradient(to right, var(--accent) 0 var(--fill), var(--line) var(--fill) 100%); }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none; appearance: none; width: 14px; height: 22px; margin-top: -10px; border-radius: 3px;
+    border: 1px solid var(--text-dim);
+    background: linear-gradient(var(--text-dim), var(--text-dim)) center / 8px 1px no-repeat, var(--panel-hi); }
+  input[type=range]::-moz-range-track { height: 2px; background: var(--line); border-radius: 1px; }
+  input[type=range]::-moz-range-progress { height: 2px; background: var(--accent); }
+  input[type=range]::-moz-range-thumb { width: 14px; height: 22px; border-radius: 3px; border: 1px solid var(--text-dim);
+    background: linear-gradient(var(--text-dim), var(--text-dim)) center / 8px 1px no-repeat, var(--panel-hi); }
+
+  /* ===================== STAGE: GLOVE + SCOPE, SERIAL ===================== */
+  .stage { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 14px; margin-bottom: 14px; }
+  .panel { border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); overflow: hidden; min-width: 0; }
+  .ph { display: flex; justify-content: space-between; gap: 8px; font-family: var(--font-mono); font-size: .64rem;
+        text-transform: uppercase; letter-spacing: .08em; color: var(--muted); padding: 8px 12px; border-bottom: 1px solid var(--line); }
+  canvas#spectrum { display: block; width: 100%; height: 250px; background: var(--scope); }
+  .serial-panel { margin-bottom: 14px; }
+  .serial { height: 160px; overflow-y: auto; padding: 8px 12px; font-family: var(--font-mono); font-size: .7rem;
+            line-height: 1.6; background: var(--term-bg); color: var(--term-fg); }
+  .serial .line { white-space: pre-wrap; word-break: break-word; }
+  #testStatus.pass { color: var(--accent); }
+  #testStatus.fail { color: #d0453a; }
+
+  /* ---- glove visualizer (all colors from theme variables) ---- */
+  .glove-body { display: flex; align-items: center; gap: 12px; height: 250px; padding: 8px 14px 8px 6px; background: var(--scope);
+                transition: background-color var(--t); }
+  #glove { height: 234px; width: auto; flex: none; overflow: visible; }
+  #glove * { transition: fill var(--t), stroke var(--t); }
+  .g-outline { fill: var(--bg); stroke: var(--text-dim); stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
+  .g-seam { fill: none; stroke: var(--line); stroke-width: 1; stroke-dasharray: 2 3; stroke-linecap: round; }
+  .g-cuff { fill: var(--panel-hi); stroke: var(--text-dim); stroke-width: 1.5; }
+  .g-label { font-family: var(--font-mono); font-size: 8px; fill: var(--muted); letter-spacing: .04em; }
+  .node { cursor: pointer; outline: none; }
+  .node .hit { fill: transparent; }
+  .node .glow { fill: var(--led); opacity: 0; filter: url(#gloveGlow); transform-box: fill-box; transform-origin: center;
+                transition: opacity .2s ease, fill var(--t); }
+  .node.lit .glow { animation: nodePulse 1.6s ease-in-out infinite; }
+  .node .ring { fill: var(--bg); stroke: var(--muted); stroke-width: 1.5; }
+  .node .core { fill: var(--led-off); }
+  .node:hover .ring { stroke: var(--text); }
+  .node:focus-visible .ring { stroke: var(--text); stroke-width: 2.2; }
+  .node.lit .ring { stroke: var(--accent); }
+  .node.mod .ring { stroke-dasharray: 2.5 2; }
+  .node.active .ring { fill: var(--active-bg); }
+  .node.active .core { fill: var(--led); }
+  @keyframes nodePulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(var(--amp, 1.1)); } }
+  .flux { fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-linecap: round; stroke-dasharray: 1 5;
+          opacity: 0; animation: flux .9s linear infinite; transition: opacity .2s ease, stroke var(--t); }
+  .flux.on { opacity: .9; }
+  @keyframes flux { to { stroke-dashoffset: -12; } }
+  .magnet .mn { fill: var(--accent); }
+  .magnet .ms { fill: var(--panel-hi); }
+  .magnet .mframe { fill: none; stroke: var(--text-dim); stroke-width: 1.2; }
+  .magnet text { font-family: var(--font-mono); font-size: 6px; font-weight: 700; }
+  .magnet .tn { fill: var(--accent-ink); }
+  .magnet .ts { fill: var(--text); }
+  .magnet .halo { fill: var(--led); opacity: 0; filter: url(#gloveGlow); transition: opacity .25s ease, fill var(--t); }
+  .magnet.near .halo { opacity: .4; }
+  @media (prefers-reduced-motion: reduce) { .node.lit .glow, .flux { animation: none; } }
+
+  .gpins { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 11px; font-family: var(--font-mono);
+           font-size: .66rem; color: var(--muted); }
+  .gpin { display: grid; grid-template-columns: 3.6em 3.2em 2.8em minmax(0, 1fr); align-items: center; gap: 6px; }
+  .gpin .nm { color: var(--text-dim); }
+  .gpin .st { color: var(--text); font-weight: 700; }
+  .gpin.active .st { color: var(--accent); }
+  .gbar { height: 2px; background: var(--line); position: relative; }
+  .gbar i { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: var(--accent); transition: width .12s linear; }
+  .gpin-note { font-size: .6rem; line-height: 1.55; margin-top: 4px; padding-top: 10px; border-top: 1px solid var(--line); }
+  .note { font-family: var(--font-mono); font-size: .66rem; line-height: 1.6; color: var(--muted);
+          border-top: 1px solid var(--line); padding-top: 12px; }
+  .note b { color: var(--text-dim); font-weight: 500; }
+
+  /* ===================== RESPONSIVE ===================== */
+  @media (max-width: 780px) {
+    .strips { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .strip:nth-child(2) { border-right: 0; }
+    .strip:nth-child(-n+2) { border-bottom: 1px solid var(--line); }
+    .stage { grid-template-columns: minmax(0, 1fr); }
+    .status { margin-left: 0; width: 100%; }
+  }
+  @media (max-width: 440px) {
+    .strips { grid-template-columns: minmax(0, 1fr); }
+    .strip { border-right: 0; border-bottom: 1px solid var(--line); }
+    .strip:last-child { border-bottom: 0; }
+    .theme-picker button { padding: 7px 8px; }
+    .btn { padding: 9px 11px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header id="hdr">
+  <div class="brand">
+    <h1>Hall Glove <span class="model">FX-4</span></h1>
+    <div class="sub">Mode: Browser companion demo · 4 × A3144 → 4 effects</div>
+  </div>
+  <div class="theme-picker" role="group" aria-label="Colorway">
+    <button type="button" data-theme-btn="espresso" aria-pressed="false"><span class="swatch" style="background:linear-gradient(135deg,#251c17 50%,#d9a066 50%)"></span>Espresso</button>
+    <button type="button" data-theme-btn="blush" aria-pressed="false"><span class="swatch" style="background:linear-gradient(135deg,#f4e9e7 50%,#2a2c31 50%)"></span>Blush</button>
+    <button type="button" data-theme-btn="matcha" aria-pressed="false"><span class="swatch" style="background:linear-gradient(135deg,#e9e7dc 50%,#5f7f52 50%)"></span>Matcha</button>
+    <button type="button" data-theme-btn="studio" aria-pressed="false"><span class="swatch" style="background:linear-gradient(135deg,#141619 50%,#ffb000 50%)"></span>Studio</button>
+  </div>
+</header>
+
+<div class="transport" id="transport">
+  <button id="btnPlay" class="btn primary" type="button" aria-pressed="false">▶ Play</button>
+  <button id="btnReset" class="btn" type="button">Reset</button>
+  <button id="btnUpload" class="btn" type="button">Load audio</button>
+  <input type="file" id="fileInput" accept="audio/*" hidden>
+  <label class="toggle"><input type="checkbox" id="chkLatch"> Latch</label>
+  <button id="btnSelfTest" class="btn" type="button">Run self-test</button>
+  <div class="status">
+    <span><i class="dot" id="dotCtx"></i><span id="stCtx">Stopped</span></span>
+    <span id="stSrc">Src: synth loop</span>
+  </div>
+</div>
+
+<div class="stage" id="stage">
+  <div class="panel">
+    <div class="ph"><span>Glove · sensor map</span><span id="gloveInfo">magnet idle</span></div>
+    <div class="glove-body">
+      <svg id="glove" viewBox="8 30 252 326" role="group" aria-label="Glove sensor map: tap a fingertip to toggle it">
+        <defs>
+          <filter id="gloveGlow" x="-100%" y="-100%" width="300%" height="300%"><feGaussianBlur stdDeviation="3.2"/></filter>
+        </defs>
+        <!-- one continuous 1.5px outline: wrist → thumb → index → middle → ring → pinky → wrist -->
+        <path class="g-outline" d="M100 330 C94 310 90 285 92 258 L43.9 203.6 A16 16 0 0 1 66.1 180.4 L92 206
+                 L92 87 A17 17 0 0 1 126 87 L126 165 A3 3 0 0 0 132 165
+                 L132 67 A17 17 0 0 1 166 67 L166 165 A3 3 0 0 0 172 165
+                 L172 79 A17 17 0 0 1 206 79 L206 168 A3 3 0 0 0 212 168
+                 L212 115 A15 15 0 0 1 242 115 L242 210 C246 260 242 300 234 330"/>
+        <path class="g-seam" d="M100 194 Q166 178 238 200"/>
+        <path class="g-seam" d="M98 136 H120 M138 118 H160 M178 128 H200 M217 156 H237 M70 214 L82 226"/>
+        <rect class="g-cuff" x="96" y="330" width="142" height="20" rx="3"/>
+        <text class="g-label" x="167" y="343" text-anchor="middle">WRIST · ESP32</text>
+
+        <g id="fluxLayer">
+          <path class="flux" id="flux-0"/><path class="flux" id="flux-1"/>
+          <path class="flux" id="flux-2"/><path class="flux" id="flux-3"/>
+        </g>
+
+        <g class="magnet" id="magnet" transform="translate(55 192) rotate(-46)">
+          <circle class="halo" r="15"/>
+          <rect class="mn" x="-11" y="-5.5" width="11" height="11" rx="1.5"/>
+          <rect class="ms" x="0" y="-5.5" width="11" height="11" rx="1.5"/>
+          <rect class="mframe" x="-11" y="-5.5" width="22" height="11" rx="2"/>
+          <text class="tn" x="-5.5" y="2.2" text-anchor="middle">N</text>
+          <text class="ts" x="5.5" y="2.2" text-anchor="middle">S</text>
+        </g>
+        <text class="g-label" x="28" y="170" text-anchor="middle">MAGNET</text>
+
+        <g class="node" data-node="0" role="button" tabindex="0" aria-pressed="false" aria-label="Index fingertip sensor, GPIO 13" transform="translate(109 90)">
+          <circle class="hit" r="16"/><circle class="glow" r="8"/><circle class="ring" r="7"/><circle class="core" r="3.2"/>
+        </g>
+        <g class="node" data-node="1" role="button" tabindex="0" aria-pressed="false" aria-label="Middle fingertip sensor, GPIO 14" transform="translate(149 70)">
+          <circle class="hit" r="16"/><circle class="glow" r="8"/><circle class="ring" r="7"/><circle class="core" r="3.2"/>
+        </g>
+        <g class="node" data-node="2" role="button" tabindex="0" aria-pressed="false" aria-label="Ring fingertip sensor, GPIO 27" transform="translate(189 82)">
+          <circle class="hit" r="16"/><circle class="glow" r="8"/><circle class="ring" r="7"/><circle class="core" r="3.2"/>
+        </g>
+        <g class="node" data-node="3" role="button" tabindex="0" aria-pressed="false" aria-label="Pinky fingertip sensor, GPIO 33" transform="translate(227 117)">
+          <circle class="hit" r="16"/><circle class="glow" r="8"/><circle class="ring" r="7"/><circle class="core" r="3.2"/>
+        </g>
+        <text class="g-label" x="109" y="62" text-anchor="middle">IO13</text>
+        <text class="g-label" x="149" y="42" text-anchor="middle">IO14</text>
+        <text class="g-label" x="189" y="54" text-anchor="middle">IO27</text>
+        <text class="g-label" x="227" y="92" text-anchor="middle">IO33</text>
+      </svg>
+      <div class="gpins" id="gpins">
+        <div class="gpin" data-pin="0"><span class="nm">Index</span><span>IO13</span><span class="st">HIGH</span><span class="gbar"><i></i></span></div>
+        <div class="gpin" data-pin="1"><span class="nm">Middle</span><span>IO14</span><span class="st">HIGH</span><span class="gbar"><i></i></span></div>
+        <div class="gpin" data-pin="2"><span class="nm">Ring</span><span>IO27</span><span class="st">HIGH</span><span class="gbar"><i></i></span></div>
+        <div class="gpin" data-pin="3"><span class="nm">Pinky</span><span>IO33</span><span class="st">HIGH</span><span class="gbar"><i></i></span></div>
+        <div class="gpin-note">Tap a fingertip to toggle it. Glow = fader depth. Dotted line = thumb magnet near (LOW). Dashed ring = fader-only, switch HIGH.</div>
+      </div>
+    </div>
+  </div>
+  <div class="panel">
+    <div class="ph"><span>Spectrum · log 20 Hz–20 kHz</span><span id="scopeInfo">idle</span></div>
+    <canvas id="spectrum"></canvas>
+  </div>
+</div>
+
+<div class="strips" id="strips">
+  <section class="strip">
+    <button type="button" class="key" data-bit="0" aria-label="Index finger, GPIO 13, low-pass">
+      <div class="row"><span class="num">01 · KEY 1</span><span class="led"></span></div>
+      <div class="name">Index</div>
+      <div class="fx">Low-pass · muffled</div>
+      <div class="meta"><span>GPIO 13</span><span class="lvl">HIGH</span></div>
+    </button>
+    <div class="fader" data-wrap="lp">
+      <div class="hd"><span>LP cutoff</span><output id="out-lp">20.0 kHz</output></div>
+      <input type="range" id="fd-lp" data-fader="lp" min="0" max="1000" step="1" value="0" aria-label="Low-pass cutoff">
+      <div class="scale"><span>20k</span><span>200 Hz</span></div>
+    </div>
+  </section>
+
+  <section class="strip">
+    <button type="button" class="key" data-bit="1" aria-label="Middle finger, GPIO 14, high-pass">
+      <div class="row"><span class="num">02 · KEY 2</span><span class="led"></span></div>
+      <div class="name">Middle</div>
+      <div class="fx">High-pass · thin</div>
+      <div class="meta"><span>GPIO 14</span><span class="lvl">HIGH</span></div>
+    </button>
+    <div class="fader" data-wrap="hp">
+      <div class="hd"><span>HP cutoff</span><output id="out-hp">20 Hz</output></div>
+      <input type="range" id="fd-hp" data-fader="hp" min="0" max="1000" step="1" value="0" aria-label="High-pass cutoff">
+      <div class="scale"><span>20 Hz</span><span>3k</span></div>
+    </div>
+  </section>
+
+  <section class="strip">
+    <button type="button" class="key" data-bit="2" aria-label="Ring finger, GPIO 27, echo">
+      <div class="row"><span class="num">03 · KEY 3</span><span class="led"></span></div>
+      <div class="name">Ring</div>
+      <div class="fx">Delay · echo</div>
+      <div class="meta"><span>GPIO 27</span><span class="lvl">HIGH</span></div>
+    </button>
+    <div class="fader" data-wrap="echo">
+      <div class="hd"><span>Echo mix</span><output id="out-echo">0%</output></div>
+      <input type="range" id="fd-echo" data-fader="echo" min="0" max="1000" step="1" value="0" aria-label="Echo wet mix">
+      <div class="scale"><span>0</span><span>100%</span></div>
+    </div>
+    <div class="fader" data-wrap="time">
+      <div class="hd"><span>Delay time</span><output id="out-time">300 ms</output></div>
+      <input type="range" id="fd-time" data-fader="time" min="0" max="1000" step="1" value="294" aria-label="Delay time">
+      <div class="scale"><span>50</span><span>900 ms</span></div>
+    </div>
+  </section>
+
+  <section class="strip">
+    <button type="button" class="key" data-bit="3" aria-label="Pinky finger, GPIO 33, reverb">
+      <div class="row"><span class="num">04 · KEY 4</span><span class="led"></span></div>
+      <div class="name">Pinky</div>
+      <div class="fx">Reverb · space</div>
+      <div class="meta"><span>GPIO 33</span><span class="lvl">HIGH</span></div>
+    </button>
+    <div class="fader" data-wrap="rev">
+      <div class="hd"><span>Reverb mix</span><output id="out-rev">0%</output></div>
+      <input type="range" id="fd-rev" data-fader="rev" min="0" max="1000" step="1" value="0" aria-label="Reverb wet mix">
+      <div class="scale"><span>0</span><span>100%</span></div>
+    </div>
+  </section>
+</div>
+
+<div class="panel serial-panel">
+  <div class="ph"><span>Serial · 115200</span><span id="testStatus">Self-test —</span></div>
+  <div class="serial" id="serialBox" role="log" aria-live="polite"></div>
+</div>
+
+<p class="note">
+  Browser audio is a companion demo; it does not prove ESP32 I2S/DMA.<br>
+  <b>Keys</b> mirror the A3144 digital switches (hold = magnet near = LOW; keyboard 1–4; Latch = toggle).
+  Pressing a key snaps its fader to the firmware value from <b>shared/params.json</b>.
+  <b>Faders</b> are a browser-only continuous control — the real glove is on/off.
+</p>
+
+</div>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+// =========================================================================
+//  PARAMETERS  (mirrors shared/params.json)
+// =========================================================================
+const PARAMS = {
+  sampleRate: 22050,
+  lp: { cutoff: 800, q: 0.707, bypass: 20000 },
+  hp: { cutoff: 600, q: 0.707, bypass: 20 },
+  echo: { delayMs: 300, feedback: 0.45, wet: 0.5 },
+  reverb: { wet: 0.35 },
+  rampMs: 20,
+  outputGain: 0.8,
+  synth: {
+    bpm: 120, beats: 8,
+    bassNotes: [65.41, 65.41, 49.0, 49.0, 55.0, 55.0, 49.0, 65.41],
+    padFreqs:  [130.81, 164.81, 196.0, 246.94]
+  }
+};
+const RAMP_TC = PARAMS.rampMs / 1000;   // ~20 ms time constant for setTargetAtTime
+const FADE_MS = 70;                     // transport fade before suspend/stop (click-free)
+
+// =========================================================================
+//  PURE FUNCTION: computeEffects(sensorBits)  — ported from firmware logic
+// =========================================================================
+function computeEffects(sensorBits) {
+  return {
+    lowpass:  { active: !!(sensorBits & 0x01), cutoff: (sensorBits & 0x01) ? PARAMS.lp.cutoff : PARAMS.lp.bypass },
+    highpass: { active: !!(sensorBits & 0x02), cutoff: (sensorBits & 0x02) ? PARAMS.hp.cutoff : PARAMS.hp.bypass },
+    echo:     { active: !!(sensorBits & 0x04), wet: (sensorBits & 0x04) ? PARAMS.echo.wet : 0.0 },
+    reverb:   { active: !!(sensorBits & 0x08), wet: (sensorBits & 0x08) ? PARAMS.reverb.wet : 0.0 }
+  };
+}
+
+// =========================================================================
+//  THEMES
+// =========================================================================
+const THEMES = ['espresso', 'blush', 'matcha', 'studio'];
+const getTheme = () => document.documentElement.dataset.theme;
+function setTheme(name) {
+  if (!THEMES.includes(name)) return false;
+  document.documentElement.dataset.theme = name;
+  try { localStorage.setItem('glove-theme', name); } catch (e) {}
+  document.querySelectorAll('[data-theme-btn]').forEach(b =>
+    b.setAttribute('aria-pressed', String(b.dataset.themeBtn === name)));
+  refreshColors();
+  if (!rafId) renderSpectrum(lastFrame);
+  return true;
+}
+document.querySelectorAll('[data-theme-btn]').forEach(b =>
+  b.addEventListener('click', () => setTheme(b.dataset.themeBtn)));
+
+// =========================================================================
+//  MODULATION FADERS  (position 0..1000 ↔ parameter value)
+// =========================================================================
+const LP_MIN = 200, LP_MAX = 20000, HP_MIN = 20, HP_MAX = 3000, T_MIN = 50, T_MAX = 900;
+const clampPos = p => Math.max(0, Math.min(1000, p));
+const fmtHz  = v => v >= 1000 ? (v / 1000).toFixed(v >= 10000 ? 1 : 2) + ' kHz' : Math.round(v) + ' Hz';
+const fmtPct = v => Math.round(v * 100) + '%';
+const FADERS = {
+  lp:   { def: LP_MAX, fmt: fmtHz,  toValue: p => LP_MAX * Math.pow(LP_MIN / LP_MAX, p / 1000),
+          toPos: v => 1000 * Math.log(v / LP_MAX) / Math.log(LP_MIN / LP_MAX) },
+  hp:   { def: HP_MIN, fmt: fmtHz,  toValue: p => HP_MIN * Math.pow(HP_MAX / HP_MIN, p / 1000),
+          toPos: v => 1000 * Math.log(v / HP_MIN) / Math.log(HP_MAX / HP_MIN) },
+  echo: { def: 0, fmt: fmtPct, toValue: p => p / 1000, toPos: v => v * 1000 },
+  time: { def: PARAMS.echo.delayMs, fmt: v => Math.round(v) + ' ms',
+          toValue: p => T_MIN + (T_MAX - T_MIN) * p / 1000, toPos: v => (v - T_MIN) * 1000 / (T_MAX - T_MIN) },
+  rev:  { def: 0, fmt: fmtPct, toValue: p => p / 1000, toPos: v => v * 1000 },
+};
+const FADER_KEYS = Object.keys(FADERS);
+const mod = {};                                   // current effect values (source of truth for nodes)
+FADER_KEYS.forEach(k => mod[k] = FADERS[k].def);
+const defPos = k => Math.round(clampPos(FADERS[k].toPos(FADERS[k].def)));
+
+function renderFader(key, syncSlider) {
+  const el = $('fd-' + key);
+  if (syncSlider) el.value = String(Math.round(clampPos(FADERS[key].toPos(mod[key]))));
+  el.style.setProperty('--fill', (el.value / 10) + '%');
+  $('out-' + key).textContent = FADERS[key].fmt(mod[key]);
+  const engaged = Math.abs(mod[key] - FADERS[key].def) > (key === 'echo' || key === 'rev' ? 0.001 : 0.5);
+  document.querySelector(`[data-wrap="${key}"]`).classList.toggle('engaged', engaged);
+  renderGlove();
+}
+// Set an effect value. fromSlider=true means the slider already holds the position.
+function setMod(key, value, fromSlider = false) {
+  if (!Number.isFinite(value)) return;
+  mod[key] = value;
+  renderFader(key, !fromSlider);
+  applyParam(key);
+}
+FADER_KEYS.forEach(key => {
+  const el = $('fd-' + key);
+  el.addEventListener('input', () => setMod(key, FADERS[key].toValue(+el.value), true));
+  el.addEventListener('change', () => serialLog(`[MOD] ${key}=${FADERS[key].fmt(mod[key])}`));
+});
+
+// =========================================================================
+//  SERIAL MONITOR
+// =========================================================================
+const serialBox = $('serialBox');
+function serialLog(msg) {
+  const div = document.createElement('div');
+  div.className = 'line';
+  div.textContent = msg;
+  serialBox.appendChild(div);
+  while (serialBox.childElementCount > 400) serialBox.firstChild.remove();
+  serialBox.scrollTop = serialBox.scrollHeight;
+}
+
+// =========================================================================
+//  SENSOR STATE  (keys = A3144 switches)
+// =========================================================================
+let sensorBits = 0, latchMode = false, latchBits = 0, holdBits = 0;
+const keyEls = document.querySelectorAll('.key');
+
+// Snaps faders of *changed* fingers to the computeEffects() values, so manual
+// fader moves on other fingers are preserved.
+function updateSensorBits(newBits, force = false, silent = false) {
+  if (!force && newBits === sensorBits) return;
+  const changed = force ? 0x0F : (sensorBits ^ newBits);
+  sensorBits = newBits;
+  const fx = computeEffects(sensorBits);
+  if (changed & 0x01) setMod('lp',   fx.lowpass.cutoff);
+  if (changed & 0x02) setMod('hp',   fx.highpass.cutoff);
+  if (changed & 0x04) setMod('echo', fx.echo.wet);
+  if (changed & 0x08) setMod('rev',  fx.reverb.wet);
+
+  keyEls.forEach(k => {
+    const on = !!(sensorBits & (1 << +k.dataset.bit));
+    k.classList.toggle('active', on);
+    k.setAttribute('aria-pressed', String(on));
+    k.querySelector('.lvl').textContent = on ? 'LOW' : 'HIGH';
+  });
+  renderGlove();
+  if (!silent) serialLog(`[SENSORS] idx=${sensorBits & 1} mid=${(sensorBits >> 1) & 1} ring=${(sensorBits >> 2) & 1} pinky=${(sensorBits >> 3) & 1}`);
+}
+function pressBit(mask)   { if (latchMode) latchBits ^= mask; else holdBits |= mask; updateSensorBits(holdBits | latchBits); }
+function releaseBit(mask) { if (!latchMode) { holdBits &= ~mask; updateSensorBits(holdBits | latchBits); } }
+
+keyEls.forEach(k => {
+  const mask = 1 << +k.dataset.bit;
+  k.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    try { k.setPointerCapture(e.pointerId); } catch (ex) {}
+    pressBit(mask);
+  });
+  k.addEventListener('pointerup', () => releaseBit(mask));
+  k.addEventListener('pointercancel', () => releaseBit(mask));
+});
+document.addEventListener('keydown', e => {
+  if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key >= '1' && e.key <= '4') pressBit(1 << (+e.key - 1));
+});
+document.addEventListener('keyup', e => {
+  if (e.key >= '1' && e.key <= '4') releaseBit(1 << (+e.key - 1));
+});
+window.addEventListener('blur', () => { if (holdBits) { holdBits = 0; updateSensorBits(latchBits); } });
+$('chkLatch').addEventListener('change', e => {
+  latchMode = e.target.checked;
+  if (!latchMode) { latchBits = 0; holdBits = 0; updateSensorBits(0); }
+});
+
+// =========================================================================
+//  GLOVE VISUALIZER  (SVG; two-way synced with keys + faders)
+// =========================================================================
+const GLOVE_KEYS  = ['lp', 'hp', 'echo', 'rev'];            // fader that sets each finger's depth
+const GLOVE_NAMES = ['idx', 'mid', 'ring', 'pinky'];
+const NODE_XY = [[109, 90], [149, 70], [189, 82], [227, 117]];
+const MAG_XY = [55, 192];
+const gloveNodes = [...document.querySelectorAll('#glove .node')];
+const gpinEls = [...document.querySelectorAll('#gpins .gpin')];
+
+// Magnetic flux curves: thumb magnet → fingertip, bowed toward the palm.
+NODE_XY.forEach(([x, y], i) => {
+  const [mx, my] = MAG_XY, dx = x - mx, dy = y - my, len = Math.hypot(dx, dy), bow = 0.18;
+  const cx = (mx + x) / 2 - dy / len * len * bow, cy = (my + y) / 2 + dx / len * len * bow;
+  $('flux-' + i).setAttribute('d', `M${mx} ${my} Q${cx.toFixed(1)} ${cy.toFixed(1)} ${x} ${y}`);
+});
+
+const fingerDepth = i => clampPos(FADERS[GLOVE_KEYS[i]].toPos(mod[GLOVE_KEYS[i]])) / 1000;   // 0..1 = fader position
+
+function renderGlove() {
+  const near = [];
+  gloveNodes.forEach((n, i) => {
+    const active = !!(sensorBits & (1 << i)), depth = fingerDepth(i), lit = active || depth > 0.001;
+    n.classList.toggle('active', active);
+    n.classList.toggle('lit', lit);
+    n.classList.toggle('mod', lit && !active);
+    n.setAttribute('aria-pressed', String(active));
+    const glow = n.querySelector('.glow');
+    glow.style.opacity = lit ? (0.2 + 0.65 * Math.sqrt(depth)).toFixed(3) : '0';
+    glow.style.setProperty('--amp', (1 + 0.45 * depth).toFixed(3));
+    glow.setAttribute('r', (8 + 8 * depth).toFixed(2));
+    $('flux-' + i).classList.toggle('on', active);
+    const row = gpinEls[i];
+    row.classList.toggle('active', active);
+    row.querySelector('.st').textContent = active ? 'LOW' : 'HIGH';
+    row.querySelector('.gbar i').style.width = (depth * 100).toFixed(1) + '%';
+    if (active) near.push(GLOVE_NAMES[i]);
+  });
+  $('magnet').classList.toggle('near', near.length > 0);
+  $('gloveInfo').textContent = near.length ? 'magnet → ' + near.join(' + ') : 'magnet idle';
+}
+
+// Tapping a fingertip toggles that finger (acts like a latch), whatever the Latch setting.
+function toggleBit(mask) {
+  if ((holdBits | latchBits) & mask) { holdBits &= ~mask; latchBits &= ~mask; }
+  else latchBits |= mask;
+  updateSensorBits(holdBits | latchBits);
+}
+gloveNodes.forEach((n, i) => {
+  n.addEventListener('click', () => toggleBit(1 << i));
+  n.addEventListener('keydown', e => {
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleBit(1 << i); }
+  });
+});
+
+// =========================================================================
+//  WEB AUDIO  (chain mirrors firmware: LP → HP → Echo → Reverb → Gain)
+// =========================================================================
+let ctx = null, masterGain = null, transportGain = null, limiter = null, analyser = null;
+let lpFilter = null, hpFilter = null;
+let echoDelay = null, echoFeedback = null, echoWetGain = null, echoDryGain = null;
+let reverbConvolver = null, reverbWetGain = null, reverbDryGain = null;
+let sourceNode = null, synthBuffer = null, currentBuffer = null, currentLabel = 'synth loop';
+let transport = 'stopped';          // 'stopped' | 'playing' | 'paused'
+
+function generateSynthBuffer(actx) {
+  const sr = actx.sampleRate;
+  const bpm = PARAMS.synth.bpm;
+  const beats = PARAMS.synth.beats;
+  const beatSamples = Math.floor(sr * 60 / bpm);
+  const totalSamples = beatSamples * beats;
+  const buf = actx.createBuffer(1, totalSamples, sr);
+  const data = buf.getChannelData(0);
+
+  let bassPhase = 0;
+  let padPhase = [0, 0, 0, 0];
+  let lfsr = 0xACE1;
+
+  for (let n = 0; n < totalSamples; n++) {
+    const posInPattern = n % totalSamples;
+    const beat = Math.floor(posInPattern / beatSamples);
+    const posInBeat = posInPattern % beatSamples;
+
+    // Bass saw
+    const bassFreq = PARAMS.synth.bassNotes[beat];
+    bassPhase += bassFreq / sr;
+    if (bassPhase >= 1) bassPhase -= 1;
+    let bass = 2 * bassPhase - 1;
+    bass = Math.tanh(bass * 1.5) * 0.30;
+    let bEnv = 1;
+    const attackSamp = Math.floor(sr * 0.01);
+    const releaseSamp = Math.floor(sr * 0.02);
+    if (posInBeat < attackSamp) bEnv = posInBeat / attackSamp;
+    if (posInBeat > beatSamples - releaseSamp) bEnv = (beatSamples - posInBeat) / releaseSamp;
+    bass *= bEnv;
+
+    // Chord pad
+    let pad = 0;
+    for (let i = 0; i < 4; i++) {
+      padPhase[i] += PARAMS.synth.padFreqs[i] / sr;
+      if (padPhase[i] >= 1) padPhase[i] -= 1;
+      const ph = padPhase[i] * 2 * Math.PI;
+      pad += Math.sin(ph) * 0.12;
+      pad += Math.sin(ph * 2) * 0.04;
+      pad += Math.sin(ph * 3) * 0.02;
+    }
+
+    // Hi-hat noise burst
+    let hat = 0;
+    const eighthSamples = Math.floor(beatSamples / 2);
+    const posInEighth = posInPattern % eighthSamples;
+    const burstLen = Math.floor(sr * 0.05);
+    if (posInEighth < burstLen) {
+      lfsr ^= (lfsr << 13) & 0xFFFFFFFF;
+      lfsr ^= (lfsr >>> 17);
+      lfsr ^= (lfsr << 5) & 0xFFFFFFFF;
+      lfsr = lfsr >>> 0;
+      hat = ((lfsr & 0xFFFF) / 32768 - 1) * 0.15;
+      hat *= 1 - posInEighth / burstLen;
+    }
+
+    data[n] = bass + pad + hat;
+  }
+  return buf;
+}
+
+function generateReverbIR(actx) {
+  const sr   = actx.sampleRate;
+  const len  = Math.floor(sr * 1.5);
+  const buf  = actx.createBuffer(1, len, sr);
+  const data = buf.getChannelData(0);
+  let energy = 0;
+  for (let i = 0; i < len; i++) {
+    const val = (Math.random() * 2 - 1) * Math.exp(-3.0 * i / len);
+    data[i] = val;
+    energy += val * val;
+  }
+  const scale = 0.5 / (Math.sqrt(energy) || 1);
+  for (let i = 0; i < len; i++) data[i] *= scale;
+  return buf;
+}
+
+const clampLp = f => ctx ? Math.min(f, ctx.sampleRate / 2) : f;
+
+async function initAudio() {
+  if (ctx) return;
+  const AC = window.AudioContext || window.webkitAudioContext;
+  ctx = new AC();
+
+  masterGain = ctx.createGain();
+  masterGain.gain.value = PARAMS.outputGain;
+  transportGain = ctx.createGain();           // play/pause/reset fades
+  transportGain.gain.value = 0;
+  limiter = ctx.createDynamicsCompressor();   // safety limiter (faders allow 100% wet)
+  limiter.threshold.value = -3; limiter.knee.value = 0; limiter.ratio.value = 20;
+  limiter.attack.value = 0.002; limiter.release.value = 0.12;
+  analyser = ctx.createAnalyser();
+  analyser.fftSize = 2048;
+
+  lpFilter = ctx.createBiquadFilter();
+  lpFilter.type = 'lowpass';
+  lpFilter.Q.value = PARAMS.lp.q;
+  hpFilter = ctx.createBiquadFilter();
+  hpFilter.type = 'highpass';
+  hpFilter.Q.value = PARAMS.hp.q;
+
+  echoDelay = ctx.createDelay(1.0);
+  echoFeedback = ctx.createGain();
+  echoFeedback.gain.value = PARAMS.echo.feedback;   // < 1 → stable
+  echoWetGain = ctx.createGain();
+  echoDryGain = ctx.createGain();
+  echoDryGain.gain.value = 1;
+
+  reverbConvolver = ctx.createConvolver();
+  reverbConvolver.buffer = generateReverbIR(ctx);
+  reverbWetGain = ctx.createGain();
+  reverbDryGain = ctx.createGain();
+
+  // initial values from current fader state (user may have moved faders before Play)
+  lpFilter.frequency.value = clampLp(mod.lp);
+  hpFilter.frequency.value = mod.hp;
+  echoWetGain.gain.value = mod.echo;
+  echoDelay.delayTime.value = mod.time / 1000;
+  reverbWetGain.gain.value = mod.rev;
+  reverbDryGain.gain.value = 1 - mod.rev;
+
+  // ---- connections ----
+  lpFilter.connect(hpFilter);
+  hpFilter.connect(echoDelay);
+  hpFilter.connect(echoDryGain);
+  echoDelay.connect(echoFeedback);
+  echoFeedback.connect(echoDelay);
+  echoDelay.connect(echoWetGain);
+
+  const reverbInput = ctx.createGain();
+  echoDryGain.connect(reverbInput);
+  echoWetGain.connect(reverbInput);
+  reverbInput.connect(reverbConvolver);
+  reverbConvolver.connect(reverbWetGain);
+  reverbInput.connect(reverbDryGain);
+  reverbWetGain.connect(masterGain);
+  reverbDryGain.connect(masterGain);
+
+  masterGain.connect(transportGain);
+  transportGain.connect(limiter);
+  limiter.connect(analyser);
+  analyser.connect(ctx.destination);
+
+  synthBuffer = generateSynthBuffer(ctx);
+  if (!currentBuffer) currentBuffer = synthBuffer;
+  ctx.onstatechange = updateTransportUI;
+  serialLog('[AUDIO] Web Audio initialized (SR=' + ctx.sampleRate + ')');
+}
+
+function applyParam(key) {
+  if (!ctx) return;
+  const t = ctx.currentTime;
+  switch (key) {
+    case 'lp':   lpFilter.frequency.setTargetAtTime(clampLp(mod.lp), t, RAMP_TC); break;
+    case 'hp':   hpFilter.frequency.setTargetAtTime(mod.hp, t, RAMP_TC); break;
+    case 'echo': echoWetGain.gain.setTargetAtTime(mod.echo, t, RAMP_TC); break;
+    case 'time': echoDelay.delayTime.setTargetAtTime(mod.time / 1000, t, RAMP_TC); break;
+    case 'rev':  reverbWetGain.gain.setTargetAtTime(mod.rev, t, RAMP_TC);
+                 reverbDryGain.gain.setTargetAtTime(1 - mod.rev, t, RAMP_TC); break;
+  }
+}
+// Apply a computeEffects() result (kept for API compatibility).
+function applyEffects(fx) {
+  setMod('lp', fx.lowpass.cutoff); setMod('hp', fx.highpass.cutoff);
+  setMod('echo', fx.echo.wet);     setMod('rev', fx.reverb.wet);
+}
+function hardSet(param, v) { param.cancelScheduledValues(0); param.value = v; }
+
+function startSource() {
+  stopSource();
+  sourceNode = ctx.createBufferSource();
+  sourceNode.buffer = currentBuffer;
+  sourceNode.loop = true;
+  sourceNode.connect(lpFilter);
+  sourceNode.start();
+  if (currentBuffer === synthBuffer) serialLog('[AUDIO] Synth loop started');
+}
+function stopSource() {
+  if (!sourceNode) return;
+  try { sourceNode.stop(); } catch (e) {}
+  sourceNode.disconnect();
+  sourceNode = null;
+}
+function fadeTransport(target) {
+  const g = transportGain.gain, t = ctx.currentTime;
+  g.cancelScheduledValues(t);
+  g.setValueAtTime(g.value, t);
+  g.setTargetAtTime(target, t, 0.012);
+}
+
+// =========================================================================
+//  TRANSPORT  (Play / Pause / Resume / Reset)
+// =========================================================================
+let busy = false, selfTestRunning = false;
+
+async function play() {
+  await initAudio();
+  if (ctx.state !== 'running') await ctx.resume();
+  if (!sourceNode) startSource();            // from 'stopped': restart at position 0
+  fadeTransport(1);
+  transport = 'playing';
+  updateTransportUI();
+  startSpectrum();
+}
+async function pause() {
+  if (!ctx || transport !== 'playing') return;
+  fadeTransport(0);
+  await sleep(FADE_MS);
+  if (ctx.state === 'running') await ctx.suspend();
+  transport = 'paused';
+  updateTransportUI();
+  stopSpectrum();                            // freeze last frame
+}
+async function doReset() {
+  if (ctx && ctx.state === 'running' && transport === 'playing') { fadeTransport(0); await sleep(FADE_MS); }
+  stopSource();                              // playback position → 0
+  if (ctx && ctx.state === 'running') await ctx.suspend();
+  transport = 'stopped';
+  holdBits = 0; latchBits = 0;
+  updateSensorBits(0, true, true);           // all fingers HIGH, faders → bypass
+  setMod('time', FADERS.time.def);
+  if (ctx) {                                 // hard bypass (no pending ramps)
+    hardSet(lpFilter.frequency, clampLp(PARAMS.lp.bypass));
+    hardSet(hpFilter.frequency, PARAMS.hp.bypass);
+    hardSet(echoWetGain.gain, 0);
+    hardSet(echoDelay.delayTime, PARAMS.echo.delayMs / 1000);
+    hardSet(reverbWetGain.gain, 0);
+    hardSet(reverbDryGain.gain, 1);
+    hardSet(transportGain.gain, 0);
+  }
+  serialBox.replaceChildren();
+  lastFrame = null;
+  stopSpectrum();
+  renderSpectrum(null);
+  updateTransportUI();
+}
+async function guarded(fn) {
+  if (busy || selfTestRunning) return;
+  busy = true;
+  try { await fn(); } catch (e) { console.error(e); } finally { busy = false; }
+}
+$('btnPlay').addEventListener('click', () => guarded(() => transport === 'playing' ? pause() : play()));
+$('btnReset').addEventListener('click', () => guarded(doReset));
+
+function updateTransportUI() {
+  const b = $('btnPlay');
+  b.textContent = transport === 'playing' ? '❚❚ Pause' : transport === 'paused' ? '▶ Resume' : '▶ Play';
+  b.setAttribute('aria-pressed', String(transport === 'playing'));
+  $('stCtx').textContent = transport + (ctx ? ` · ${(ctx.sampleRate / 1000).toFixed(1)} kHz` : '');
+  $('dotCtx').classList.toggle('on', transport === 'playing');
+  $('stSrc').textContent = 'Src: ' + currentLabel;
+  $('scopeInfo').textContent = transport === 'playing' ? 'live' : transport === 'paused' ? 'frozen' : 'idle';
+}
+
+// =========================================================================
+//  FILE UPLOAD
+// =========================================================================
+async function startFileSource(arrayBuffer, name = 'uploaded file') {
+  await initAudio();
+  try {
+    const decoded = await ctx.decodeAudioData(arrayBuffer.slice(0));
+    if (transport === 'playing') { fadeTransport(0); await sleep(FADE_MS); }
+    currentBuffer = decoded;
+    currentLabel = name;
+    stopSource();
+    await play();
+    serialLog('[AUDIO] File source playing (looped): ' + decoded.duration.toFixed(1) + 's');
+    return true;
+  } catch (err) {
+    serialLog('[AUDIO] Error decoding file: ' + ((err && err.message) || err));
+    return false;
+  }
+}
+$('btnUpload').addEventListener('click', () => $('fileInput').click());
+$('fileInput').addEventListener('change', async e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  serialLog('[FILE] Selected: ' + file.name);
+  const ab = await file.arrayBuffer();
+  await startFileSource(ab, file.name);
+  e.target.value = '';
+});
+
+// =========================================================================
+//  SPECTRUM  (log frequency axis, themed)
+// =========================================================================
+const canvas = $('spectrum');
+const g2d = canvas.getContext('2d');
+let rafId = 0, lastFrame = null, freqBuf = null, colors = {};
+const F_LO = 20;
+const fHi = () => ctx ? Math.min(20000, ctx.sampleRate / 2) : 20000;
+
+function refreshColors() {
+  const cs = getComputedStyle(document.documentElement);
+  colors = { accent: cs.getPropertyValue('--accent').trim(), line: cs.getPropertyValue('--line').trim(),
+             muted: cs.getPropertyValue('--muted').trim(), text: cs.getPropertyValue('--text').trim(),
+             scope: cs.getPropertyValue('--scope').trim() };
+}
+function fitCanvas() {
+  const dpr = window.devicePixelRatio || 1;
+  const w = Math.max(1, Math.round(canvas.clientWidth * dpr)), h = Math.max(1, Math.round(canvas.clientHeight * dpr));
+  if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+  return { w, h, dpr };
+}
+const xOf = (f, w) => w * Math.log(f / F_LO) / Math.log(fHi() / F_LO);
+
+function renderSpectrum(data) {
+  const { w, h, dpr } = fitCanvas();
+  g2d.fillStyle = colors.scope; g2d.fillRect(0, 0, w, h);
+  g2d.strokeStyle = colors.line; g2d.lineWidth = 1;
+  g2d.font = `${10 * dpr}px "JetBrains Mono", monospace`;
+  g2d.fillStyle = colors.muted;
+  for (const f of [50, 100, 200, 500, 1000, 2000, 5000, 10000]) {
+    const x = Math.round(xOf(f, w)) + 0.5;
+    g2d.beginPath(); g2d.moveTo(x, 0); g2d.lineTo(x, h); g2d.stroke();
+    g2d.fillText(f >= 1000 ? f / 1000 + 'k' : String(f), x + 3 * dpr, 12 * dpr);
+  }
+  g2d.beginPath(); g2d.moveTo(0, h - 0.5); g2d.lineTo(w, h - 0.5); g2d.stroke();
+  if (!data || !ctx) return;
+
+  const nyq = ctx.sampleRate / 2, bins = data.length, top = 18 * dpr;
+  const step = Math.max(2, Math.round(3 * dpr)), ratio = fHi() / F_LO;
+  g2d.fillStyle = colors.accent;
+  for (let x = 0; x < w; x += step) {
+    const f0 = F_LO * Math.pow(ratio, x / w), f1 = F_LO * Math.pow(ratio, (x + step) / w);
+    const b0 = Math.floor(f0 / nyq * bins), b1 = Math.max(b0 + 1, Math.ceil(f1 / nyq * bins));
+    let m = 0;
+    for (let b = b0; b < b1 && b < bins; b++) if (data[b] > m) m = data[b];
+    const bh = (m / 255) * (h - top);
+    g2d.globalAlpha = 0.3 + 0.7 * (m / 255);
+    g2d.fillRect(x, h - bh, step - 1, bh);
+  }
+  g2d.globalAlpha = 1;
+  const marker = (f, label) => {
+    const x = Math.round(xOf(f, w)) + 0.5;
+    g2d.strokeStyle = colors.text; g2d.setLineDash([4 * dpr, 4 * dpr]);
+    g2d.beginPath(); g2d.moveTo(x, top); g2d.lineTo(x, h); g2d.stroke(); g2d.setLineDash([]);
+    g2d.fillStyle = colors.text; g2d.fillText(label, x + 3 * dpr, top + 12 * dpr);
+  };
+  if (mod.lp < LP_MAX - 1) marker(mod.lp, 'LP');
+  if (mod.hp > HP_MIN + 0.5) marker(mod.hp, 'HP');
+}
+function spectrumLoop() {
+  rafId = requestAnimationFrame(spectrumLoop);
+  if (!freqBuf || freqBuf.length !== analyser.frequencyBinCount) freqBuf = new Uint8Array(analyser.frequencyBinCount);
+  analyser.getByteFrequencyData(freqBuf);
+  lastFrame = freqBuf;
+  renderSpectrum(freqBuf);
+}
+function startSpectrum() { if (!rafId && analyser) rafId = requestAnimationFrame(spectrumLoop); }
+function stopSpectrum() {
+  if (rafId) cancelAnimationFrame(rafId);
+  rafId = 0;
+  if (lastFrame) lastFrame = Uint8Array.from(lastFrame);   // freeze a copy
+}
+window.addEventListener('resize', () => { if (!rafId) renderSpectrum(lastFrame); });
+
+// =========================================================================
+//  MEASUREMENT HELPERS
+// =========================================================================
+function getAnalyserData() {
+  if (!analyser) return null;
+  const d = new Uint8Array(analyser.frequencyBinCount);
+  analyser.getByteFrequencyData(d);
+  return Array.from(d);
+}
+function getTimeDomainPeak() {
+  if (!analyser) return 0;
+  const d = new Float32Array(analyser.fftSize);
+  analyser.getFloatTimeDomainData(d);
+  let peak = 0;
+  for (let i = 0; i < d.length; i++) {
+    const v = Math.abs(d[i]);
+    if (Number.isNaN(v)) return NaN;
+    if (v > peak) peak = v;
+  }
+  return peak;
+}
+function getNodeValues() {
+  if (!ctx) return null;
+  return { lp: lpFilter.frequency.value, hp: hpFilter.frequency.value, echoWet: echoWetGain.gain.value,
+           delay: echoDelay.delayTime.value, revWet: reverbWetGain.gain.value, revDry: reverbDryGain.gain.value,
+           transport: transportGain.gain.value };
+}
+async function measureDecayingTail(effectBits = 12) {
+  await play();
+  stopSource();
+  updateSensorBits(effectBits, true);
+  await sleep(60);
+  const burstLen = Math.floor(ctx.sampleRate * 0.05);
+  const burst = ctx.createBuffer(1, burstLen, ctx.sampleRate);
+  const bdata = burst.getChannelData(0);
+  for (let i = 0; i < burstLen; i++) bdata[i] = 0.5 * Math.sin(2 * Math.PI * 440 * i / ctx.sampleRate);
+  const bNode = ctx.createBufferSource();
+  bNode.buffer = burst;
+  bNode.connect(lpFilter);
+  bNode.onended = () => bNode.disconnect();
+  bNode.start();
+  await sleep(70);
+  const peakImmediate = getTimeDomainPeak();
+  await sleep(300);
+  const peakEcho = getTimeDomainPeak();
+  await sleep(1000);
+  const peakFinal = getTimeDomainPeak();
+  startSource();
+  return { peakImmediate, peakEcho, peakFinal, hasDecayingTail: (peakEcho > peakFinal && peakEcho > 0.001) };
+}
+
+// =========================================================================
+//  BUILT-IN SELF-TEST  — window.runSelfTest()
+// =========================================================================
+function layoutSnapshot() {
+  return ['hdr', 'transport', 'glove', 'gpins', 'strips', 'spectrum', 'serialBox'].map(id => {
+    const r = $(id).getBoundingClientRect();
+    return [r.x, r.y, r.width, r.height];
+  });
+}
+const sameLayout = (a, b) => a.every((r, i) => r.every((v, j) => Math.abs(v - b[i][j]) < 0.5));
+function driveFader(key, pos) {
+  const el = $('fd-' + key);
+  el.value = String(pos);
+  el.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
+async function runSelfTest() {
+  if (selfTestRunning) return null;
+  selfTestRunning = true;
+  const results = [];
+  const assert = (name, cond, detail = '') => {
+    const pass = !!cond;
+    results.push({ name, pass, detail });
+    (pass ? console.log : console.error)(`[SELFTEST] ${pass ? 'PASS' : 'FAIL'}  ${name}${detail ? '  (' + detail + ')' : ''}`);
+  };
+  const btn = $('btnSelfTest'), status = $('testStatus');
+  btn.disabled = true; status.className = ''; status.textContent = 'Self-test running…';
+  const prevTheme = getTheme(), prevLatch = latchMode;
+  latchMode = false;
+  console.log('[SELFTEST] ===== begin =====');
+  try {
+    if (document.fonts && document.fonts.ready) await document.fonts.ready;
+
+    // ---- 1. Transport: play → pause → resume ----
+    await play();
+    assert('play → AudioContext running', ctx.state === 'running', ctx.state);
+    await pause();
+    assert('pause → AudioContext suspended', ctx.state === 'suspended' && transport === 'paused', ctx.state);
+    assert('pause → output faded before suspend (no pop)', transportGain.gain.value < 0.02,
+           'gain=' + transportGain.gain.value.toFixed(4));
+    await play();
+    assert('resume → AudioContext running', ctx.state === 'running' && transport === 'playing', ctx.state);
+    await sleep(150);
+    assert('resume → output faded back in', transportGain.gain.value > 0.95, 'gain=' + transportGain.gain.value.toFixed(4));
+
+    // ---- 2. Themes ----
+    const base = layoutSnapshot(), bgs = new Set();
+    const probe = document.createElement('span');       // resolves var(--text-dim) without transitions
+    probe.style.cssText = 'position:absolute;visibility:hidden;pointer-events:none;transition:none;color:var(--text-dim)';
+    document.body.appendChild(probe);
+    const outline = document.querySelector('#glove .g-outline');
+    for (const th of THEMES) {
+      setTheme(th);
+      const cs = getComputedStyle(document.documentElement);
+      const bg = cs.getPropertyValue('--bg').trim(), ac = cs.getPropertyValue('--accent').trim();
+      bgs.add(bg);
+      assert(`theme "${th}" applies data-theme + CSS variables`,
+             getTheme() === th && bg !== '' && ac !== '' && colors.accent === ac, `--bg=${bg} --accent=${ac}`);
+      assert(`theme "${th}" causes zero layout shift`, sameLayout(base, layoutSnapshot()));
+      await sleep(320);
+      const want = getComputedStyle(probe).color, got = getComputedStyle(outline).stroke;
+      assert(`theme "${th}" glove stroke follows --text-dim`, want === got, got);
+    }
+    probe.remove();
+    assert('4 distinct colorways', bgs.size === THEMES.length, [...bgs].join(' '));
+    setTheme(prevTheme);
+
+    // ---- 3a. Finger key → fader snap link ----
+    const links = [['1', 'lp', PARAMS.lp.cutoff, 0x1], ['2', 'hp', PARAMS.hp.cutoff, 0x2],
+                   ['3', 'echo', PARAMS.echo.wet, 0x4], ['4', 'rev', PARAMS.reverb.wet, 0x8]];
+    for (const [k, key, target, bit] of links) {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: k }));
+      const snapped = mod[key] === target && (sensorBits & bit) &&
+                      Math.abs(+$('fd-' + key).value - Math.round(FADERS[key].toPos(target))) <= 1;
+      document.dispatchEvent(new KeyboardEvent('keyup', { key: k }));
+      const released = mod[key] === FADERS[key].def && !(sensorBits & bit);
+      assert(`key ${k} snaps ${key} fader to ${FADERS[key].fmt(target)} and releases to bypass`, snapped && released);
+    }
+
+    // ---- 3c. Glove visualizer: fingertip tap ↔ keys / faders / flux line ----
+    for (const [, key, target, bit] of links) {
+      const i = Math.log2(bit), node = gloveNodes[i], flux = $('flux-' + i);
+      node.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      const on = (sensorBits & bit) && node.classList.contains('active') && keyEls[i].classList.contains('active') &&
+                 mod[key] === target && flux.classList.contains('on') && $('magnet').classList.contains('near') &&
+                 gpinEls[i].querySelector('.st').textContent === 'LOW';
+      node.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      const off = !(sensorBits & bit) && !node.classList.contains('active') && !keyEls[i].classList.contains('active') &&
+                  mod[key] === FADERS[key].def && !flux.classList.contains('on') && !$('magnet').classList.contains('near');
+      assert(`glove node ${i + 1} (${GLOVE_NAMES[i]}) toggles finger and syncs key, fader, flux line`, on && off);
+    }
+    const glowOf = i => +gloveNodes[i].querySelector('.glow').style.opacity;
+    driveFader('lp', 250);  const g1 = glowOf(0), m1 = gloveNodes[0].classList.contains('mod');
+    driveFader('lp', 1000); const g2 = glowOf(0);
+    driveFader('lp', 0);    const g0 = glowOf(0);
+    assert('glove glow scales with fader depth (fader-only = dashed ring)', g0 === 0 && g1 > 0 && g2 > g1 && m1,
+           `pos0=${g0} pos250=${g1} pos1000=${g2}`);
+
+    // ---- 3b. Fader sweeps → node parameters ----
+    const sweeps = [
+      { key: 'lp',   p: () => lpFilter.frequency,    lo: LP_MIN, hi: Math.min(LP_MAX, ctx.sampleRate / 2), s: 1 },
+      { key: 'hp',   p: () => hpFilter.frequency,    lo: HP_MIN, hi: HP_MAX, s: 1 },
+      { key: 'echo', p: () => echoWetGain.gain,      lo: 0, hi: 1, s: 1 },
+      { key: 'time', p: () => echoDelay.delayTime,   lo: T_MIN / 1000, hi: T_MAX / 1000, s: 1 / 1000 },
+      { key: 'rev',  p: () => reverbWetGain.gain,    lo: 0, hi: 1, s: 1 },
+    ];
+    for (const c of sweeps) {
+      let ok = 0, worst = '';
+      const positions = [0, 250, 500, 750, 1000];
+      for (const pos of positions) {
+        driveFader(c.key, pos);
+        await sleep(160);
+        const v = c.p().value, expected = FADERS[c.key].toValue(pos) * c.s, span = c.hi - c.lo;
+        const finite = Number.isFinite(v), inRange = v >= c.lo - span * 0.01 && v <= c.hi + span * 0.01;
+        const close = Math.abs(v - expected) <= span * 0.02;
+        const readoutOk = !/NaN|undefined/.test($('out-' + c.key).textContent);
+        let dryOk = true;
+        if (c.key === 'rev') dryOk = Math.abs(reverbDryGain.gain.value - (1 - expected)) <= 0.02;
+        if (finite && inRange && close && readoutOk && dryOk) ok++;
+        else worst = `pos ${pos}: got ${v}, expected ${expected.toFixed(4)}`;
+      }
+      assert(`fader "${c.key}" sweep drives node within [${c.lo}, ${c.hi}], no NaN`, ok === positions.length,
+             worst || `${ok}/${positions.length} positions`);
+    }
+    const pk = getTimeDomainPeak();
+    assert('output finite and below clipping during sweeps', Number.isFinite(pk) && pk < 1.0, 'peak=' + pk.toFixed(4));
+
+    // ---- 4. Reset ----
+    await doReset();
+    const n = getNodeValues();
+    assert('reset → audio suspended, source stopped (position 0)',
+           ctx.state === 'suspended' && transport === 'stopped' && sourceNode === null, ctx.state);
+    assert('reset → LP at 20 kHz bypass', Math.abs(n.lp - clampLp(PARAMS.lp.bypass)) < 1, 'lp=' + n.lp);
+    assert('reset → HP at 20 Hz bypass', Math.abs(n.hp - PARAMS.hp.bypass) < 0.01, 'hp=' + n.hp);
+    assert('reset → echo wet 0, delay 300 ms', n.echoWet === 0 && Math.abs(n.delay - 0.3) < 1e-6,
+           `wet=${n.echoWet} delay=${n.delay}`);
+    assert('reset → reverb wet 0 / dry 1', n.revWet === 0 && n.revDry === 1, `wet=${n.revWet} dry=${n.revDry}`);
+    const allHigh = [...keyEls].every(k => k.querySelector('.lvl').textContent === 'HIGH' && !k.classList.contains('active'));
+    assert('reset → all 4 fingers released (HIGH)', sensorBits === 0 && holdBits === 0 && latchBits === 0 && allHigh);
+    assert('reset → all faders at defaults', FADER_KEYS.every(k => +$('fd-' + k).value === defPos(k) && mod[k] === FADERS[k].def),
+           FADER_KEYS.map(k => `${k}=${$('fd-' + k).value}`).join(' '));
+    assert('reset → serial monitor cleared', serialBox.childElementCount === 0);
+    assert('reset → spectrum loop stopped & canvas cleared', rafId === 0 && lastFrame === null);
+
+    // ---- 5. Analyser while playing ----
+    await play();
+    await sleep(450);
+    const d = getAnalyserData(), sum = d.reduce((a, b) => a + b, 0);
+    assert('analyser frequency data non-empty while playing', sum > 0, 'sum=' + sum);
+    const pk2 = getTimeDomainPeak();
+    assert('playing output finite and peak < 1.0', Number.isFinite(pk2) && pk2 > 0 && pk2 < 1.0, 'peak=' + pk2.toFixed(4));
+  } catch (e) {
+    assert('self-test completed without exceptions', false, e && e.message);
+  } finally {
+    if (getTheme() !== prevTheme) setTheme(prevTheme);
+    latchMode = prevLatch;
+    selfTestRunning = false;
+    btn.disabled = false;
+  }
+  const passed = results.filter(r => r.pass).length, failed = results.length - passed;
+  console.log(`[SELFTEST] ===== ${passed}/${results.length} passed, ${failed} failed =====`);
+  serialLog(`[SELFTEST] ${passed}/${results.length} PASS${failed ? ` · ${failed} FAIL` : ''}`);
+  status.textContent = `Self-test ${passed}/${results.length}`;
+  status.className = failed ? 'fail' : 'pass';
+  return { passed, failed, total: results.length, results };
+}
+window.runSelfTest = runSelfTest;
+$('btnSelfTest').addEventListener('click', () => { if (!busy) runSelfTest(); });
+
+// =========================================================================
+//  PROGRAMMATIC TEST API  (used by test_and_verify.py)
+// =========================================================================
+window.gloveTest = {
+  computeEffects,
+  getSensorBits: () => sensorBits,
+  setSensorBits: (bits, force = false) => updateSensorBits(bits & 0x0F, force),
+  getAudioState: () => ctx ? ctx.state : 'uninitialized',
+  getTransport: () => transport,
+  getAnalyserData, getTimeDomainPeak, getNodeValues,
+  getSerialLog: () => Array.from(serialBox.children).map(c => c.textContent),
+  getMod: () => ({ ...mod }),
+  isRunning: () => transport === 'playing',
+  startAudio: play, pause, reset: doReset,
+  setTheme, getTheme, setFader: driveFader,
+  loadFileBuffer: ab => startFileSource(ab),
+  measureDecayingTail
+};
+
+// =========================================================================
+//  BOOT
+// =========================================================================
+FADER_KEYS.forEach(k => renderFader(k, true));
+setTheme(THEMES.includes(getTheme()) ? getTheme() : 'studio');
+updateTransportUI();
+serialLog('[BOOT] Hall Glove FX-4 — browser companion ready');
+serialLog('[BOOT] Press Play. Keys 1-4 = fingers, faders = depth.');
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { if (!rafId) renderSpectrum(lastFrame); });
+</script>
+</body>
+</html>
