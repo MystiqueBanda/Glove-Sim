@@ -16,9 +16,6 @@ Interactive browser companion and Web Audio API simulator for **MomoGlove**, a s
 ## Getting Started
 
 ### Run Locally
-Because this is a zero-dependency vanilla HTML/CSS/JS web app, you can run it with any local static server:
+just download and open index.html
 
-```bash
-git clone [https://github.com/MystiqueBanda/hall-glove-fx4.git](https://github.com/MystiqueBanda/hall-glove-fx4.git)
-cd hall-glove-fx4
-npx serve .
+
